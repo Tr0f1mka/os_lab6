@@ -133,6 +133,7 @@ static void cleanup_workers(void) {
         if (nodes[i].pid > 0) {
             kill(nodes[i].pid, SIGKILL);
             waitpid(nodes[i].pid, NULL, 0);
+			nodes[i].pid = 0;
         }
     }
     node_count = 0;
@@ -153,8 +154,6 @@ int main(void) {
     pthread_create(&hb, NULL, heartbeat_listener, NULL);
     pthread_create(&wd, NULL, watchdog, NULL);
 
-    printf("Manager started. Type commands (Ctrl+D to quit).\n");
-
     char line[4096];
     while (1) {
         printf("> ");
@@ -163,37 +162,37 @@ int main(void) {
         line[strcspn(line, "\n")] = 0;
         if (line[0] == '\0') continue;
 
-        if (strncmp(line, "create ", 7) == 0) {
-            int id;
-            if (sscanf(line + 7, "%d", &id) != 1) {
-                printf("Error: bad args\n");
-                continue;
-            }
-            pthread_mutex_lock(&nodes_mutex);
-            if (find_node(id) >= 0) {
-                pthread_mutex_unlock(&nodes_mutex);
-                printf("Error: Already exists\n");
-                continue;
-            }
-            int port = BASE_PORT + id;
-            pid_t pid = fork();
-            if (pid == 0) {
-                char id_s[16], port_s[16], int_s[16];
-                snprintf(id_s, sizeof(id_s), "%d", id);
-                snprintf(port_s, sizeof(port_s), "%d", port);
-                snprintf(int_s, sizeof(int_s), "%d", get_hb_interval());
-                execl("./worker", "worker", id_s, port_s, int_s, NULL);
-                _exit(1);
-            }
-            nodes[node_count].id = id;
-            nodes[node_count].pid = pid;
-            nodes[node_count].port = port;
-            nodes[node_count].available = 0;
-            nodes[node_count].last_heartbeat_ms = 0;
-            node_count++;
-            pthread_mutex_unlock(&nodes_mutex);
-            printf("Ok: %d\n", pid);
-        }
+		if (strncmp(line, "create ", 7) == 0) {
+			int id;
+			if (sscanf(line + 7, "%d", &id) != 1) {
+				printf("Error: bad args\n");
+				continue;
+			}
+			pthread_mutex_lock(&nodes_mutex);
+			if (find_node(id) >= 0) {
+				pthread_mutex_unlock(&nodes_mutex);
+				printf("Error: Already exists\n");
+				continue;
+			}
+			int port = BASE_PORT + id;
+			pid_t pid = fork();
+			if (pid == 0) {
+				char id_s[16], port_s[16], int_s[16];
+				snprintf(id_s, sizeof(id_s), "%d", id);
+				snprintf(port_s, sizeof(port_s), "%d", port);
+				snprintf(int_s, sizeof(int_s), "%d", get_hb_interval());
+				execl("./worker", "worker", id_s, port_s, int_s, NULL);
+				_exit(1);
+			}
+			nodes[node_count].id = id;
+			nodes[node_count].pid = pid;
+			nodes[node_count].port = port;
+			nodes[node_count].available = 0;
+			nodes[node_count].last_heartbeat_ms = 0;
+			node_count++;
+			pthread_mutex_unlock(&nodes_mutex);
+			printf("Ok: %d\n", pid);
+		}
 
         else if (strncmp(line, "ping ", 5) == 0) {
             int id;
@@ -303,8 +302,8 @@ int main(void) {
     }
 
 	g_stop = 1;
-    pthread_join(hb, NULL);
-    pthread_join(wd, NULL);
 	cleanup_workers();
+	pthread_join(hb, NULL);
+    pthread_join(wd, NULL);
     return 0;
 }
